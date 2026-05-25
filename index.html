@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Oil Markets">
+  <title>Oil Markets Dashboard</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --cream: #faf8f4; --cream-dark: #f0ece4; --ink: #1a1a1a;
+      --ink-light: #4a4a4a; --ink-faint: #9a9a9a; --navy: #1a1a2e;
+      --gold: #8b6914; --gold-light: #c49a1e; --green: #27ae60;
+      --red: #e74c3c; --amber: #f39c12; --border: #e0d9ce;
+      --shadow: 0 2px 20px rgba(26,26,46,0.08);
+    }
+    html { scroll-behavior: smooth; }
+    body { font-family: 'DM Sans', sans-serif; background: var(--cream); color: var(--ink); min-height: 100vh; -webkit-font-smoothing: antialiased; }
+    .header { background: var(--navy); color: white; padding: 20px 24px 16px; position: sticky; top: 0; z-index: 100; border-bottom: 1px solid rgba(255,255,255,0.08); }
+    .header-top { display: flex; justify-content: space-between; align-items: flex-start; }
+    .header-title { font-family: 'DM Serif Display', serif; font-size: clamp(20px, 4vw, 28px); letter-spacing: -0.5px; line-height: 1; }
+    .header-subtitle { font-size: 11px; opacity: 0.5; text-transform: uppercase; letter-spacing: 2px; margin-top: 4px; font-family: 'DM Mono', monospace; }
+    .live-badge { display: flex; align-items: center; gap: 6px; font-size: 11px; font-family: 'DM Mono', monospace; opacity: 0.7; margin-top: 2px; }
+    .live-dot { width: 6px; height: 6px; background: var(--green); border-radius: 50%; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+    .nav-tabs { display: flex; margin-top: 16px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+    .nav-tab { padding: 8px 16px; font-size: 12px; font-weight: 500; color: rgba(255,255,255,0.5); cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.2s; text-transform: uppercase; letter-spacing: 0.5px; }
+    .nav-tab.active { color: white; border-bottom-color: var(--gold-light); }
+    .nav-tab:hover { color: rgba(255,255,255,0.8); }
+    .main { max-width: 1200px; margin: 0 auto; padding: 24px 16px; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .price-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 24px; }
+    .price-card { background: white; border: 1px solid var(--border); border-radius: 12px; padding: 16px; box-shadow: var(--shadow); transition: transform 0.2s; }
+    .price-card:hover { transform: translateY(-2px); }
+    .price-card.featured { background: var(--navy); color: white; border-color: var(--navy); }
+    .price-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--ink-faint); font-family: 'DM Mono', monospace; margin-bottom: 6px; }
+    .price-card.featured .price-label { color: rgba(255,255,255,0.5); }
+    .price-value { font-family: 'DM Serif Display', serif; font-size: clamp(24px, 4vw, 32px); line-height: 1; color: var(--ink); }
+    .price-card.featured .price-value { color: white; }
+    .price-change { font-size: 12px; font-family: 'DM Mono', monospace; margin-top: 6px; font-weight: 500; }
+    .up { color: var(--green); } .down { color: var(--red); } .flat { color: var(--amber); }
+    .price-card.featured .up { color: #5dde8a; } .price-card.featured .down { color: #ff7b6b; }
+    .structure-badge { display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 100px; font-size: 13px; font-weight: 600; margin-bottom: 20px; }
+    .structure-badge.backwardation { background: rgba(39,174,96,0.12); color: var(--green); border: 1px solid rgba(39,174,96,0.3); }
+    .structure-badge.contango { background: rgba(231,76,60,0.12); color: var(--red); border: 1px solid rgba(231,76,60,0.3); }
+    .section-header { display: flex; align-items: baseline; gap: 12px; margin: 28px 0 14px; }
+    .section-title { font-family: 'DM Serif Display', serif; font-size: 20px; color: var(--navy); }
+    .section-meta { font-size: 11px; color: var(--ink-faint); font-family: 'DM Mono', monospace; }
+    .chart-box { background: white; border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: var(--shadow); margin-bottom: 16px; overflow: hidden; }
+    .chart-title { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--ink-faint); font-family: 'DM Mono', monospace; margin-bottom: 16px; }
+    .term-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .term-table th { text-align: left; padding: 10px 12px; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--ink-faint); font-weight: 500; border-bottom: 1px solid var(--border); font-family: 'DM Mono', monospace; }
+    .term-table th:not(:first-child) { text-align: right; }
+    .term-table td { padding: 11px 12px; border-bottom: 1px solid var(--cream-dark); font-family: 'DM Mono', monospace; font-size: 13px; }
+    .term-table td:not(:first-child) { text-align: right; }
+    .term-table tr:first-child td { font-weight: 600; color: var(--navy); }
+    .term-table tr:last-child td { border-bottom: none; }
+    .data-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .data-card { background: white; border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px; box-shadow: var(--shadow); }
+    .data-card-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--ink-faint); font-family: 'DM Mono', monospace; margin-bottom: 8px; }
+    .data-card-value { font-family: 'DM Serif Display', serif; font-size: 22px; color: var(--navy); line-height: 1.1; }
+    .data-card-sub { font-size: 12px; color: var(--ink-faint); margin-top: 4px; font-family: 'DM Mono', monospace; }
+    .signal-pill { display: inline-block; padding: 3px 10px; border-radius: 100px; font-size: 11px; font-weight: 600; margin-top: 6px; }
+    .signal-bull { background: rgba(39,174,96,0.12); color: var(--green); }
+    .signal-bear { background: rgba(231,76,60,0.12); color: var(--red); }
+    .signal-neutral { background: rgba(243,156,18,0.12); color: var(--amber); }
+    .thesis-item { background: white; border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; margin-bottom: 10px; box-shadow: var(--shadow); transition: transform 0.15s; }
+    .thesis-item:hover { transform: translateX(3px); }
+    .thesis-date { font-size: 10px; font-family: 'DM Mono', monospace; color: var(--gold); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+    .thesis-text { font-size: 15px; line-height: 1.6; color: var(--ink); font-family: 'DM Serif Display', serif; font-style: italic; }
+    .thesis-meta { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+    .thesis-tag { font-size: 11px; padding: 3px 10px; border-radius: 100px; background: var(--cream-dark); color: var(--ink-light); }
+    .loading { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 60px 20px; color: var(--ink-faint); gap: 16px; }
+    .spinner { width: 32px; height: 32px; border: 2px solid var(--border); border-top-color: var(--navy); border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-text { font-size: 13px; font-family: 'DM Mono', monospace; }
+    .error-box { background: rgba(231,76,60,0.08); border: 1px solid rgba(231,76,60,0.2); border-radius: 12px; padding: 20px; text-align: center; color: var(--red); font-size: 14px; }
+    .divider { height: 1px; background: var(--border); margin: 24px 0; }
+    .footer { text-align: center; padding: 32px 16px; font-size: 11px; color: var(--ink-faint); font-family: 'DM Mono', monospace; border-top: 1px solid var(--border); margin-top: 40px; }
+    @media (max-width: 600px) {
+      .main { padding: 16px 12px; }
+      .price-grid { grid-template-columns: repeat(2, 1fr); }
+      .data-grid { grid-template-columns: repeat(2, 1fr); }
+      .nav-tab { padding: 8px 10px; font-size: 11px; }
+    }
+  </style>
+</head>
+<body>
+
+<header class="header">
+  <div class="header-top">
+    <div>
+      <div class="header-title">Oil Markets</div>
+      <div class="header-subtitle">Daily Intelligence Dashboard</div>
+    </div>
+    <div style="text-align:right;">
+      <div class="live-badge">
+        <div class="live-dot"></div>
+        <span id="last-updated">Loading...</span>
+      </div>
+      <div style="font-size:10px;opacity:0.4;margin-top:4px;font-family:'DM Mono',monospace;">SGT</div>
+    </div>
+  </div>
+  <nav class="nav-tabs">
+    <div class="nav-tab active" onclick="showPanel('prices',this)">Prices</div>
+    <div class="nav-tab" onclick="showPanel('inventory',this)">Inventory</div>
+    <div class="nav-tab" onclick="showPanel('positioning',this)">Positioning</div>
+    <div class="nav-tab" onclick="showPanel('thesis',this)">Thesis</div>
+  </nav>
+</header>
+
+<main class="main">
+  <div class="panel active" id="panel-prices">
+    <div id="prices-content"><div class="loading"><div class="spinner"></div><div class="loading-text">Loading market data...</div></div></div>
+  </div>
+  <div class="panel" id="panel-inventory">
+    <div id="inventory-content"><div class="loading"><div class="spinner"></div><div class="loading-text">Loading inventory data...</div></div></div>
+  </div>
+  <div class="panel" id="panel-positioning">
+    <div id="positioning-content"><div class="loading"><div class="spinner"></div><div class="loading-text">Loading COT data...</div></div></div>
+  </div>
+  <div class="panel" id="panel-thesis">
+    <div id="thesis-content"><div class="loading"><div class="spinner"></div><div class="loading-text">Loading thesis feed...</div></div></div>
+  </div>
+</main>
+
+<footer class="footer">
+  Oil Markets Dashboard &nbsp;·&nbsp; Data: EIA + Yahoo Finance &nbsp;·&nbsp; For personal research only &nbsp;·&nbsp; Not financial advice
+</footer>
+
+<script>
+const URLS = {
+  raw:     "https://docs.google.com/spreadsheets/d/e/2PACX-1vTfChCc7F7ZfXCSM5yeuyOZBBFdJ_4AMoaBV5E3pBjorxHqjDxPre0fPYHpiRY2t26Sdvc4t8iqYogI/pub?gid=398319149&single=true&output=csv",
+  display: "https://docs.google.com/spreadsheets/d/e/2PACX-1vTfChCc7F7ZfXCSM5yeuyOZBBFdJ_4AMoaBV5E3pBjorxHqjDxPre0fPYHpiRY2t26Sdvc4t8iqYogI/pub?gid=158043765&single=true&output=csv",
+  thesis:  "https://docs.google.com/spreadsheets/d/e/2PACX-1vTfChCc7F7ZfXCSM5yeuyOZBBFdJ_4AMoaBV5E3pBjorxHqjDxPre0fPYHpiRY2t26Sdvc4t8iqYogI/pub?gid=767391896&single=true&output=csv",
+  term:    "https://docs.google.com/spreadsheets/d/e/2PACX-1vTfChCc7F7ZfXCSM5yeuyOZBBFdJ_4AMoaBV5E3pBjorxHqjDxPre0fPYHpiRY2t26Sdvc4t8iqYogI/pub?gid=694311850&single=true&output=csv"
+};
+
+let DATA = { raw:[], display:[], thesis:[], term:[] };
+
+function fetchCSV(url) {
+  return new Promise((resolve, reject) => {
+    Papa.parse(url, {
+      download: true, header: true, skipEmptyLines: true,
+      complete: r => resolve(r.data),
+      error: e => reject(e)
+    });
+  });
+}
+
+async function loadAllData() {
+  try {
+    const [raw, display, thesis, term] = await Promise.all([
+      fetchCSV(URLS.raw), fetchCSV(URLS.display),
+      fetchCSV(URLS.thesis), fetchCSV(URLS.term)
+    ]);
+    DATA = { raw, display, thesis, term };
+    const latest = raw[raw.length-1];
+    if (latest && latest.Date) document.getElementById('last-updated').textContent = latest.Date;
+    renderAll();
+  } catch(e) {
+    console.error(e);
+    ['prices-content','inventory-content','positioning-content','thesis-content']
+      .forEach(id => renderError(id, 'Failed to load data. Check connection.'));
+  }
+}
+
+function n(v, dec=2) { const f=parseFloat(v); return isNaN(f)?'—':f.toFixed(dec); }
+function chgColor(v) { const f=parseFloat(v); return isNaN(f)||f===0?'flat':f>0?'up':'down'; }
+function chgPrefix(v) { const f=parseFloat(v); return isNaN(f)||f===0?'':f>0?'+':''; }
+function sigClass(s) {
+  if(!s) return 'signal-neutral';
+  const l=s.toLowerCase();
+  if(l.includes('bull')||l.includes('long')) return 'signal-bull';
+  if(l.includes('bear')||l.includes('short')||l.includes('warning')) return 'signal-bear';
+  return 'signal-neutral';
+}
+function renderError(id,msg) { document.getElementById(id).innerHTML=`<div class="error-box">${msg}</div>`; }
+
+function svgLine(points, color, W=600, H=180) {
+  const vals = points.map(p=>parseFloat(p.v)).filter(v=>!isNaN(v));
+  if(vals.length<2) return '<div style="color:#ccc;text-align:center;padding:40px;font-size:13px;">Insufficient data</div>';
+  const min=Math.min(...vals)*0.998, max=Math.max(...vals)*1.002, range=max-min||1;
+  const pad={l:52,r:16,t:10,b:32}, cw=W-pad.l-pad.r, ch=H-pad.t-pad.b;
+  const pts=points.map((p,i)=>({
+    x:pad.l+(i/(points.length-1))*cw,
+    y:pad.t+ch-((parseFloat(p.v)-min)/range)*ch,
+    l:p.l, v:p.v
+  })).filter(p=>!isNaN(p.y));
+  const pathD=pts.map((p,i)=>`${i===0?'M':'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const areaD=pathD+` L${pts[pts.length-1].x.toFixed(1)},${(pad.t+ch).toFixed(1)} L${pts[0].x.toFixed(1)},${(pad.t+ch).toFixed(1)} Z`;
+  const gid='g'+color.replace('#','');
+  const yTicks=[min,(min+max)/2,max].map(v=>{
+    const y=pad.t+ch-((v-min)/range)*ch;
+    return `<text x="${pad.l-6}" y="${y.toFixed(1)}" text-anchor="end" font-size="10" fill="#aaa" dominant-baseline="middle">$${v.toFixed(0)}</text>`;
+  }).join('');
+  const step=Math.max(1,Math.floor(pts.length/5));
+  const xTicks=pts.filter((_,i)=>i%step===0||i===pts.length-1).map(p=>
+    `<text x="${p.x.toFixed(1)}" y="${(pad.t+ch+18).toFixed(1)}" text-anchor="middle" font-size="10" fill="#aaa">${p.l}</text>`
+  ).join('');
+  const dots=pts.map(p=>`<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3" fill="${color}" stroke="white" stroke-width="1.5"/>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;">
+    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${color}" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="${color}" stop-opacity="0"/>
+    </linearGradient></defs>
+    <path d="${areaD}" fill="url(#${gid})" stroke="none"/>
+    <path d="${pathD}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    ${dots}${yTicks}${xTicks}
+  </svg>`;
+}
+
+function svgBar(points, W=600, H=180) {
+  const vals=points.map(p=>parseFloat(p.v)).filter(v=>!isNaN(v));
+  if(vals.length<2) return '<div style="color:#ccc;text-align:center;padding:40px;font-size:13px;">Insufficient data</div>';
+  const pad={l:52,r:16,t:10,b:32}, cw=W-pad.l-pad.r, ch=H-pad.t-pad.b;
+  const maxAbs=Math.max(...vals.map(Math.abs),1), zero=pad.t+ch/2;
+  const bw=Math.max(6,(cw/points.length)*0.55);
+  const bars=points.map((p,i)=>{
+    const v=parseFloat(p.v); if(isNaN(v)) return '';
+    const x=pad.l+(i/(points.length-1))*cw;
+    const bh=Math.abs(v/maxAbs)*(ch/2);
+    const y=v>=0?zero-bh:zero;
+    const c=v<0?'#27ae60':'#e74c3c';
+    return `<rect x="${(x-bw/2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw}" height="${bh.toFixed(1)}" fill="${c}" rx="2"/>`;
+  }).join('');
+  const step=Math.max(1,Math.floor(points.length/5));
+  const xTicks=points.filter((_,i)=>i%step===0||i===points.length-1).map((p,_,arr)=>{
+    const i=points.indexOf(p), x=pad.l+(i/(points.length-1))*cw;
+    return `<text x="${x.toFixed(1)}" y="${(pad.t+ch+18).toFixed(1)}" text-anchor="middle" font-size="10" fill="#aaa">${p.l}</text>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;">
+    <line x1="${pad.l}" y1="${zero.toFixed(1)}" x2="${(pad.l+cw).toFixed(1)}" y2="${zero.toFixed(1)}" stroke="#ddd" stroke-width="1"/>
+    ${bars}
+    <text x="${pad.l-6}" y="${(zero-ch/4).toFixed(1)}" text-anchor="end" font-size="9" fill="#27ae60" dominant-baseline="middle">Draw</text>
+    <text x="${pad.l-6}" y="${(zero+ch/4).toFixed(1)}" text-anchor="end" font-size="9" fill="#e74c3c" dominant-baseline="middle">Build</text>
+    ${xTicks}
+  </svg>`;
+}
+
+function renderPrices() {
+  const raw=DATA.raw, term=DATA.term;
+  if(!raw.length){renderError('prices-content','No price data yet. Run testBriefing to populate.');return;}
+  const latest=raw[raw.length-1], prev=raw.length>1?raw[raw.length-2]:null;
+  const wti=parseFloat(latest.WTI), brent=parseFloat(latest.Brent), spread=parseFloat(latest.Spread);
+  const wtiChg=prev?(wti-parseFloat(prev.WTI)).toFixed(2):null;
+  const brentChg=prev?(brent-parseFloat(prev.Brent)).toFixed(2):null;
+  const pricePoints=raw.slice(-10).map(r=>({l:(r.Date||'').slice(5),v:r.WTI}));
+  const brentPoints=raw.slice(-10).map(r=>({l:(r.Date||'').slice(5),v:r.Brent}));
+  const tl=term.length?term[term.length-1]:null;
+  const isBack=tl&&parseFloat(tl.M1_WTI)>parseFloat(tl.M6_WTI);
+  const termChartPts=tl?[
+    {l:(tl.M1_Label||'').slice(0,3),v:tl.M1_WTI},{l:(tl.M2_Label||'').slice(0,3),v:tl.M2_WTI},
+    {l:(tl.M3_Label||'').slice(0,3),v:tl.M3_WTI},{l:(tl.M4_Label||'').slice(0,3),v:tl.M4_WTI},
+    {l:(tl.M5_Label||'').slice(0,3),v:tl.M5_WTI},{l:(tl.M6_Label||'').slice(0,3),v:tl.M6_WTI}
+  ].filter(m=>m.v):[];
+  const termRows=tl?[
+    {label:tl.M1_Label,wti:tl.M1_WTI,brent:tl.M1_Brent},
+    {label:tl.M2_Label,wti:tl.M2_WTI,brent:tl.M2_Brent},
+    {label:tl.M3_Label,wti:tl.M3_WTI,brent:tl.M3_Brent},
+    {label:tl.M4_Label,wti:tl.M4_WTI,brent:tl.M4_Brent},
+    {label:tl.M5_Label,wti:tl.M5_WTI,brent:tl.M5_Brent},
+    {label:tl.M6_Label,wti:tl.M6_WTI,brent:tl.M6_Brent}
+  ].filter(m=>m.label&&m.wti).map((m,i,arr)=>{
+    const wtiV=parseFloat(m.wti), prevWti=i>0?parseFloat(arr[i-1].wti):null;
+    const wtiColor=prevWti?(wtiV<prevWti?'#27ae60':'#e74c3c'):'inherit';
+    const bspread=(parseFloat(m.brent)-wtiV).toFixed(2);
+    return `<tr><td style="color:var(--ink-light)">${i===0?'<strong>'+m.label+'</strong>':m.label}</td>
+      <td style="color:${wtiColor};font-weight:${i===0?600:400};text-align:right">$${n(m.wti)}</td>
+      <td style="color:var(--ink-light);text-align:right">$${n(m.brent)}</td>
+      <td style="color:var(--gold);text-align:right">$${bspread}</td></tr>`;
+  }).join(''):'';
+
+  document.getElementById('prices-content').innerHTML=`
+    <div class="price-grid">
+      <div class="price-card featured">
+        <div class="price-label">WTI Front Month</div>
+        <div class="price-value">$${n(wti)}</div>
+        ${wtiChg?`<div class="price-change ${chgColor(wtiChg)}">${chgPrefix(wtiChg)}$${wtiChg}/bbl</div>`:''}
+      </div>
+      <div class="price-card">
+        <div class="price-label">Brent Front Month</div>
+        <div class="price-value">$${n(brent)}</div>
+        ${brentChg?`<div class="price-change ${chgColor(brentChg)}">${chgPrefix(brentChg)}$${brentChg}/bbl</div>`:''}
+      </div>
+      <div class="price-card">
+        <div class="price-label">Brent/WTI Spread</div>
+        <div class="price-value">$${n(spread)}</div>
+        <div class="price-change flat">per barrel</div>
+      </div>
+      <div class="price-card">
+        <div class="price-label">7-Day Range</div>
+        <div class="price-value" style="font-size:18px;">$${n(latest.WTI_7day_Low)}–${n(latest.WTI_7day_High)}</div>
+        <div class="price-change flat">WTI</div>
+      </div>
+    </div>
+    <div class="section-header"><div class="section-title">Price History</div><div class="section-meta">10 trading days</div></div>
+    <div class="chart-box"><div class="chart-title">WTI Front-Month Futures (USD/bbl)</div>${svgLine(pricePoints,'#c0392b')}</div>
+    <div class="chart-box"><div class="chart-title">Brent Front-Month Futures (USD/bbl)</div>${svgLine(brentPoints,'#2980b9')}</div>
+    <div class="section-header"><div class="section-title">Term Structure</div><div class="section-meta">6-month forward curve</div></div>
+    ${tl?`<div class="structure-badge ${isBack?'backwardation':'contango'}">
+      <span>${isBack?'Backwardation':'Contango'}</span>
+      <span style="font-weight:400;font-size:11px;">${isBack?'Near months at premium — bullish supply signal':'Far months at premium — bearish carry signal'}</span>
+    </div>`:''}
+    <div class="chart-box"><div class="chart-title">WTI Forward Curve — M1 to M6</div>${svgLine(termChartPts,'#8b6914',600,160)}</div>
+    <div class="chart-box" style="padding:0;overflow:hidden;">
+      <table class="term-table">
+        <thead><tr><th>Contract</th><th style="text-align:right">WTI (CL)</th><th style="text-align:right">Brent (BZ)</th><th style="text-align:right">Spread</th></tr></thead>
+        <tbody>${termRows||'<tr><td colspan="4" style="text-align:center;color:#ccc;padding:20px;">No term structure data yet</td></tr>'}</tbody>
+      </table>
+    </div>`;
+}
+
+function renderInventory() {
+  const raw=DATA.raw;
+  if(!raw.length){renderError('inventory-content','No inventory data yet.');return;}
+  const latest=raw[raw.length-1];
+  const invPoints=raw.slice(-12).map(r=>({l:(r.Date||'').slice(5),v:r.Inv_Change_Kbbls})).filter(p=>p.v!=='');
+  const wbPoints=raw.slice(-12).map(r=>({l:(r.Date||'').slice(5),v:r.Waterborne_kbd})).filter(p=>p.v!=='');
+  const invChg=parseFloat(latest.Inv_Change_Kbbls);
+  document.getElementById('inventory-content').innerHTML=`
+    <div class="data-grid">
+      <div class="data-card">
+        <div class="data-card-label">US Crude Stocks</div>
+        <div class="data-card-value">${latest.Inventory_Kbbls?Number(latest.Inventory_Kbbls).toLocaleString()+'k':'—'}</div>
+        <div class="data-card-sub">thousand barrels</div>
+      </div>
+      <div class="data-card">
+        <div class="data-card-label">Weekly Change</div>
+        <div class="data-card-value" style="color:${invChg<0?'var(--green)':'var(--red)'}">
+          ${latest.Inv_Change_Kbbls?(invChg>0?'+':'')+latest.Inv_Change_Kbbls+'k':'—'}
+        </div>
+        <div class="data-card-sub">${invChg<0?'Draw — bullish':'Build — bearish'}</div>
+      </div>
+      <div class="data-card">
+        <div class="data-card-label">Waterborne Imports</div>
+        <div class="data-card-value">${latest.Waterborne_kbd||'—'}</div>
+        <div class="data-card-sub">thousand b/d</div>
+      </div>
+      <div class="data-card">
+        <div class="data-card-label">EIA Data</div>
+        <div class="data-card-value" style="font-size:16px;">${latest.Data_Freshness_EIA||'—'}</div>
+        <div class="data-card-sub">Wed 10:30pm SGT</div>
+      </div>
+    </div>
+    <div class="section-header"><div class="section-title">Inventory Change</div><div class="section-meta">Weekly · Green=draw · Red=build</div></div>
+    <div class="chart-box"><div class="chart-title">US Crude Inventory — Weekly Change (thousand bbls)</div>${svgBar(invPoints)}</div>
+    <div class="section-header"><div class="section-title">Waterborne Imports</div><div class="section-meta">US seaborne crude arrivals</div></div>
+    <div class="chart-box"><div class="chart-title">US Waterborne Crude Imports (thousand b/d)</div>${svgLine(wbPoints,'#2980b9')}</div>`;
+}
+
+function renderPositioning() {
+  const raw=DATA.raw;
+  if(!raw.length){renderError('positioning-content','No COT data yet.');return;}
+  const latest=raw[raw.length-1];
+  const cotPoints=raw.slice(-12).map(r=>({l:(r.Date||'').slice(5),v:r.COT_Net})).filter(p=>p.v!=='');
+  const cotNet=parseFloat(latest.COT_Net), cotChg=parseFloat(latest.COT_Change);
+  const signal=latest.COT_Signal||'';
+  document.getElementById('positioning-content').innerHTML=`
+    <div class="data-grid">
+      <div class="data-card">
+        <div class="data-card-label">MM Net Position</div>
+        <div class="data-card-value">${isNaN(cotNet)?'—':cotNet.toLocaleString()}</div>
+        <div class="data-card-sub">contracts</div>
+        <div class="signal-pill ${sigClass(signal)}">${signal||'—'}</div>
+      </div>
+      <div class="data-card">
+        <div class="data-card-label">Week Change</div>
+        <div class="data-card-value" style="color:${cotChg>0?'var(--green)':'var(--red)'}">
+          ${isNaN(cotChg)?'—':(cotChg>0?'+':'')+cotChg.toLocaleString()}
+        </div>
+        <div class="data-card-sub">vs prior week</div>
+      </div>
+      <div class="data-card">
+        <div class="data-card-label">COT Freshness</div>
+        <div class="data-card-value" style="font-size:16px;">${latest.Data_Freshness_COT||'—'}</div>
+        <div class="data-card-sub">Fri 3:30am SGT</div>
+      </div>
+      <div class="data-card">
+        <div class="data-card-label">Market Structure</div>
+        <div class="data-card-value" style="font-size:16px;">${latest.Structure_Label||'—'}</div>
+        <div class="data-card-sub">futures curve shape</div>
+      </div>
+    </div>
+    <div class="section-header"><div class="section-title">Managed Money Net Position</div><div class="section-meta">CFTC COT · WTI · 12 weeks</div></div>
+    <div class="chart-box"><div class="chart-title">Net Long/Short (contracts) — Rising = Bullish Spec Interest</div>${svgLine(cotPoints,cotNet>0?'#27ae60':'#e74c3c',600,200)}</div>
+    <div class="chart-box" style="padding:20px;">
+      <div class="chart-title" style="margin-bottom:12px;">How to read COT positioning</div>
+      <p style="font-size:14px;line-height:1.8;color:var(--ink-light);">
+        <strong style="color:var(--navy)">Above 250k contracts</strong> — specs crowded long. Contrarian warning.<br>
+        <strong style="color:var(--navy)">Below 50k contracts</strong> — specs fearful. Potential squeeze setup.<br>
+        <strong style="color:var(--navy)">Rising net</strong> — institutional money adding bullish exposure.<br>
+        <strong style="color:var(--navy)">Falling net</strong> — institutions reducing exposure. Watch for weakness.
+      </p>
+    </div>`;
+}
+
+function renderThesis() {
+  const thesis=DATA.thesis;
+  if(!thesis.length){renderError('thesis-content','No thesis data yet. Run testBriefing to populate.');return;}
+  const latest=thesis[thesis.length-1];
+  const recent=thesis.slice(-14).reverse();
+  const items=recent.map(t=>{
+    const sent=t.Sentiment||'Neutral';
+    const sc=sent==='Bullish'?'signal-bull':sent==='Bearish'?'signal-bear':'signal-neutral';
+    return `<div class="thesis-item">
+      <div class="thesis-date">${t.Date||''}</div>
+      <div class="thesis-text">${t.One_Line_Thesis||'No thesis recorded'}</div>
+      <div class="thesis-meta">
+        <span class="signal-pill ${sc}">${sent}</span>
+        ${t.Traders_Edge?`<span class="thesis-tag">Edge: ${t.Traders_Edge.substring(0,60)}${t.Traders_Edge.length>60?'...':''}</span>`:''}
+      </div>
+      ${t.Key_Geopolitical_Risk?`<div style="margin-top:8px;font-size:13px;color:var(--ink-faint);">Geo: ${t.Key_Geopolitical_Risk}</div>`:''}
+    </div>`;
+  }).join('');
+  document.getElementById('thesis-content').innerHTML=`
+    <div class="section-header"><div class="section-title">Today's Analysis</div><div class="section-meta">${latest.Date||''}</div></div>
+    <div class="chart-box">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+        <div><div class="chart-title">Bull Case</div><p style="font-size:14px;line-height:1.6;color:var(--green)">${latest.Bull_Case||'—'}</p></div>
+        <div><div class="chart-title">Bear Case</div><p style="font-size:14px;line-height:1.6;color:var(--red)">${latest.Bear_Case||'—'}</p></div>
+      </div>
+      <div class="divider"></div>
+      <div class="chart-title">Trader's Edge</div>
+      <p style="font-size:14px;line-height:1.6;color:var(--navy)">${latest.Traders_Edge||'—'}</p>
+      <div class="divider"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+        <div>
+          <div class="chart-title">Key Level to Watch</div>
+          <p style="font-family:'DM Serif Display',serif;font-size:22px;color:var(--gold)">${latest.WTI_Level_To_Watch||'—'}</p>
+        </div>
+        <div>
+          <div class="chart-title">Analyst Consensus</div>
+          <p style="font-size:14px;line-height:1.6;color:var(--ink-light)">${latest.Analyst_Consensus||'—'}</p>
+        </div>
+      </div>
+    </div>
+    <div class="section-header"><div class="section-title">Thesis Feed</div><div class="section-meta">Last 14 days</div></div>
+    ${items}`;
+}
+
+function renderAll() { renderPrices(); renderInventory(); renderPositioning(); renderThesis(); }
+
+function showPanel(name, el) {
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('panel-'+name).classList.add('active');
+  el.classList.add('active');
+}
+
+loadAllData();
+setInterval(loadAllData, 5*60*1000);
+</script>
+</body>
+</html>
